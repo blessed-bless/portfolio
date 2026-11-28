@@ -1,14 +1,11 @@
 ---
 import Button from './Button.astro';
 import PashotFrame from './PashotFrame.astro';
-import { contactLinks } from '../data/home';
-import { isFilled } from '../lib/fill';
 import { defaultLocale, isLocale, localizedPath, ui, type Locale } from '../i18n';
 
 const locale: Locale = isLocale(Astro.currentLocale) ? Astro.currentLocale : defaultLocale;
 const t = ui(locale);
 const headline = `${t.home.heroHeadline} ${t.home.heroHeadlineAccent}`;
-const telegram = isFilled(contactLinks.telegram) ? contactLinks.telegram : null;
 ---
 
 <section class="hero page-pad" data-hero data-locale={locale} aria-label={headline}>
@@ -20,15 +17,8 @@ const telegram = isFilled(contactLinks.telegram) ? contactLinks.telegram : null;
     </h1>
     <p class="hero__sub" data-hero-sub>{t.home.heroSubtitle}</p>
     <div class="hero__actions">
-      {
-        telegram ? (
-          <Button href={telegram} variant="primary" data-telegram-handoff>
-            {t.home.heroCta}
-          </Button>
-        ) : null
-      }
-      <Button href={`mailto:${contactLinks.email}`} variant="ghost">{t.home.contactWrite}</Button>
-      <Button href={localizedPath(locale, '/order/')} variant="link">{t.home.heroServices}</Button>
+      <Button href={localizedPath(locale, '/work/')} variant="primary">{t.home.heroWork}</Button>
+      <Button href={localizedPath(locale, '/order/')} variant="ghost">{t.home.heroServices}</Button>
     </div>
   </div>
   <PashotFrame />
