@@ -142,6 +142,8 @@ const nodes = [
 
 <style>
   .dev {
+    min-width: 0;
+    max-width: 100%;
     padding-block: var(--section-gap);
     border-top: var(--stroke) solid var(--border);
     display: grid;
@@ -150,15 +152,19 @@ const nodes = [
 
   .dev__title {
     margin: 0;
+    min-width: 0;
+    max-width: 100%;
     font-size: var(--text-xl);
     font-weight: 700;
     letter-spacing: var(--tracking-tight);
     line-height: var(--leading-tight);
+    overflow-wrap: break-word;
   }
 
   .dev__track {
     position: relative;
     min-width: 0;
+    max-width: 100%;
   }
 
   .dev__nodes {
@@ -167,6 +173,8 @@ const nodes = [
     gap: var(--space-3);
     margin: 0;
     padding: 0;
+    min-width: 0;
+    max-width: 100%;
     list-style: none;
   }
 
@@ -179,7 +187,9 @@ const nodes = [
   }
 
   .dev__node {
+    min-width: 0;
     font-weight: 650;
+    overflow-wrap: break-word;
   }
 
   .dev__status {
@@ -214,8 +224,11 @@ const nodes = [
 
   .dev__log {
     margin: 0;
+    min-width: 0;
+    max-width: 100%;
     min-height: 1.5em;
     color: var(--fg-muted);
+    overflow-wrap: break-word;
   }
 
   .dev__row {
@@ -223,6 +236,8 @@ const nodes = [
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-3) var(--space-5);
+    min-width: 0;
+    max-width: 100%;
     padding-block: 1.15rem;
     border-block: var(--stroke) solid var(--border);
   }
