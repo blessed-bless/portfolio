@@ -36,7 +36,7 @@ export const en: UiDict = {
     lessMotionOn: 'Animations reduced',
   },
   cookie: {
-    text: 'Allow Yandex Metrica and its cookies for visit statistics?',
+    text: 'Allow Yandex Metrica?',
     more: 'Details',
     ok: 'Allow',
     reject: 'Decline',

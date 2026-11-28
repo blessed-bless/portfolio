@@ -20,7 +20,7 @@ const privacyHref = localizedPath(locale, '/privacy/');
 <style is:global>
   /* Space token for FABs only — banner is position:fixed, so no shell padding (CLS). */
   html[data-show-cookie='1'] {
-    --cookie-notice-space: calc(9rem + env(safe-area-inset-bottom, 0px));
+    --cookie-notice-space: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
 </style>
 
@@ -34,14 +34,16 @@ const privacyHref = localizedPath(locale, '/privacy/');
     top: auto;
     width: min(calc(100% - (var(--page-pad) * 2)), 28rem);
     height: auto;
-    display: grid;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border: var(--stroke) solid var(--border-strong);
     background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
     color: var(--fg);
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
+    font-size: var(--text-xs);
+    line-height: 1.35;
     pointer-events: auto;
   }
 
@@ -71,8 +73,8 @@ const privacyHref = localizedPath(locale, '/privacy/');
     border: var(--stroke) solid var(--border-strong);
     background: transparent;
     color: var(--fg);
-    min-height: 44px;
-    padding: 0.45rem 0.9rem;
+    min-height: 36px;
+    padding: 0.2rem 0.65rem;
     font: inherit;
     font-weight: 600;
     font-size: var(--text-sm);
@@ -85,7 +87,7 @@ const privacyHref = localizedPath(locale, '/privacy/');
 
   .cookie-banner__actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: var(--space-2);
   }
 
