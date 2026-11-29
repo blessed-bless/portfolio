@@ -75,13 +75,12 @@ const classes = ['btn', `btn--${variant}`, className].filter(Boolean).join(' ');
   }
 
   .btn--primary {
-    background: var(--accent);
+    background: var(--button-bg);
     color: var(--accent-ink);
   }
 
   .btn--primary:hover {
-    /* Keep white label ≥ AA: mix less white than 82% (that was ~4.13:1). */
-    background: color-mix(in srgb, var(--accent) 92%, white);
+    background: color-mix(in srgb, var(--accent) 90%, black);
     color: var(--accent-ink);
   }
 

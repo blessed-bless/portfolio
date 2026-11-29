@@ -61,6 +61,8 @@
 
   /* Brand accent #8B5CF6, plus one lighter and one darker tint */
   --accent: #8b5cf6;
+  /* Same violet, a hair darker so white labels clear 4.5:1. */
+  --button-bg: color-mix(in srgb, var(--accent) 96%, black);
   --accent-strong: #c4b5fd;
   --accent-deep: #6d28d9;
   --accent-ink: #ffffff;
@@ -107,6 +109,8 @@
   --overlay: rgb(244 240 250 / 0.82);
   --shadow-soft: 0 16px 40px rgb(22 18 32 / 0.08);
   --accent: #8b5cf6;
+  /* Same violet, a hair darker so white labels clear 4.5:1. */
+  --button-bg: color-mix(in srgb, var(--accent) 96%, black);
   --accent-strong: #5b21b6;
   --accent-deep: #4c1d95;
   --accent-ink: #ffffff;
