@@ -7,9 +7,9 @@ import gallery from '../assets/screenshots/pashot-state-gallery.webp';
 const locale: Locale = isLocale(Astro.currentLocale) ? Astro.currentLocale : defaultLocale;
 const t = ui(locale);
 const frames = [
-  { id: 'menu', label: t.home.pashotMenu, src: menu, alt: t.home.pashotAltMenu, eager: true },
-  { id: 'filter', label: t.home.pashotFilter, src: filter, alt: t.home.pashotAltFilter, eager: false },
-  { id: 'gallery', label: t.home.pashotGallery, src: gallery, alt: t.home.pashotAltGallery, eager: false },
+  { id: 'menu', label: t.home.pashotMenu, src: menu, alt: t.home.pashotAltMenu },
+  { id: 'filter', label: t.home.pashotFilter, src: filter, alt: t.home.pashotAltFilter },
+  { id: 'gallery', label: t.home.pashotGallery, src: gallery, alt: t.home.pashotAltGallery },
 ];
 ---
 
@@ -50,9 +50,8 @@ const frames = [
               width={frame.src.width}
               height={frame.src.height}
               alt={frame.alt}
-              loading={frame.eager ? 'eager' : 'lazy'}
+              loading="lazy"
               decoding="async"
-              fetchpriority={frame.eager ? 'high' : undefined}
             />
           </div>
         ))

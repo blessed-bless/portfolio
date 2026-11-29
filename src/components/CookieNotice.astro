@@ -25,9 +25,18 @@ const privacyHref = localizedPath(locale, '/privacy/');
     scroll-padding-bottom: calc(var(--cookie-notice-space) + 0.75rem);
   }
 
-  html[data-show-cookie='1'] [data-pashot-frame] .pashot__links {
-    padding-bottom: calc(var(--cookie-notice-space) + 0.75rem);
+  html[data-show-cookie='1'] .hero-follow,
+  html[data-show-cookie='1'] [data-pashot-frame] {
     scroll-margin-bottom: calc(var(--cookie-notice-space) + 0.75rem);
+  }
+
+  html[data-show-cookie='1'] [data-pashot-frame] .pashot__tabs,
+  html[data-show-cookie='1'] [data-pashot-frame] .pashot__links {
+    scroll-margin-bottom: calc(var(--cookie-notice-space) + 0.75rem);
+  }
+
+  html[data-show-cookie='1'] .hero-follow {
+    padding-bottom: calc(var(--space-8) + var(--cookie-notice-space) + 0.75rem);
   }
 </style>
 
