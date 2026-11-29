@@ -27,6 +27,18 @@ const metaLabel =
   (number && title ? `${number} · ${title}` : number || title || null);
 const showMeta = Boolean(metaLabel);
 const fetchPriority = loading === 'eager' ? 'high' : undefined;
+const sizes = '(max-width: 800px) 92vw, 40vw';
+function sources(href: string) {
+  const match = href.match(/^(.*)\/([^/]+)\.(jpe?g|png|webp)$/i);
+  if (!match) return null;
+  const [, dir, name] = match;
+  const base = `${dir}/opt/${name}`;
+  const webp = [640, 960, 1280].map((width) => `${base}-${width}.webp ${width}w`).join(', ');
+  const avif = [640, 960, 1280].map((width) => `${base}-${width}.avif ${width}w`).join(', ');
+  return { webp, avif, fallback: `${base}-960.webp` };
+}
+const darkSources = sources(darkHref);
+const lightSources = sources(lightHref);
 // Inactive theme cover stays lazy — avoids competing with LCP.
 const inactiveLoading = 'lazy' as const;
 ---
@@ -40,26 +52,34 @@ const inactiveLoading = 'lazy' as const;
       data-vt-cover={transitionName}
       transition:name={transitionName}
     >
-      <img
-        class="project-cover project-cover--dark"
-        src={darkHref}
-        alt={alt}
-        width="1600"
-        height="1000"
-        decoding="async"
-        loading={loading}
-        fetchpriority={fetchPriority}
-      />
-      <img
-        class="project-cover project-cover--light"
-        src={lightHref}
-        alt=""
-        width="1600"
-        height="1000"
-        decoding="async"
-        loading={inactiveLoading}
-        aria-hidden="true"
-      />
+      <picture>
+        {darkSources ? <source type="image/avif" srcset={darkSources.avif} sizes={sizes} /> : null}
+        {darkSources ? <source type="image/webp" srcset={darkSources.webp} sizes={sizes} /> : null}
+        <img
+          class="project-cover project-cover--dark"
+          src={darkSources ? darkSources.fallback : darkHref}
+          alt={alt}
+          width="1600"
+          height="1000"
+          decoding="async"
+          loading={loading}
+          fetchpriority={fetchPriority}
+        />
+      </picture>
+      <picture>
+        {lightSources ? <source type="image/avif" srcset={lightSources.avif} sizes={sizes} /> : null}
+        {lightSources ? <source type="image/webp" srcset={lightSources.webp} sizes={sizes} /> : null}
+        <img
+          class="project-cover project-cover--light"
+          src={lightSources ? lightSources.fallback : lightHref}
+          alt=""
+          width="1600"
+          height="1000"
+          decoding="async"
+          loading={inactiveLoading}
+          aria-hidden="true"
+        />
+      </picture>
       {showMeta ? (
         <span class="project-cover__meta" aria-hidden="true">
           {number ? <span class="project-cover__num">{number}</span> : null}
@@ -71,26 +91,34 @@ const inactiveLoading = 'lazy' as const;
     </span>
   ) : (
     <span class="project-cover-wrap" data-cover-src={darkHref} data-cover-src-light={lightHref}>
-      <img
-        class="project-cover project-cover--dark"
-        src={darkHref}
-        alt={alt}
-        width="1600"
-        height="1000"
-        decoding="async"
-        loading={loading}
-        fetchpriority={fetchPriority}
-      />
-      <img
-        class="project-cover project-cover--light"
-        src={lightHref}
-        alt=""
-        width="1600"
-        height="1000"
-        decoding="async"
-        loading={inactiveLoading}
-        aria-hidden="true"
-      />
+      <picture>
+        {darkSources ? <source type="image/avif" srcset={darkSources.avif} sizes={sizes} /> : null}
+        {darkSources ? <source type="image/webp" srcset={darkSources.webp} sizes={sizes} /> : null}
+        <img
+          class="project-cover project-cover--dark"
+          src={darkSources ? darkSources.fallback : darkHref}
+          alt={alt}
+          width="1600"
+          height="1000"
+          decoding="async"
+          loading={loading}
+          fetchpriority={fetchPriority}
+        />
+      </picture>
+      <picture>
+        {lightSources ? <source type="image/avif" srcset={lightSources.avif} sizes={sizes} /> : null}
+        {lightSources ? <source type="image/webp" srcset={lightSources.webp} sizes={sizes} /> : null}
+        <img
+          class="project-cover project-cover--light"
+          src={lightSources ? lightSources.fallback : lightHref}
+          alt=""
+          width="1600"
+          height="1000"
+          decoding="async"
+          loading={inactiveLoading}
+          aria-hidden="true"
+        />
+      </picture>
       {showMeta ? (
         <span class="project-cover__meta" aria-hidden="true">
           {number ? <span class="project-cover__num">{number}</span> : null}
@@ -122,6 +150,11 @@ const inactiveLoading = 'lazy' as const;
     aspect-ratio: 16 / 10;
     object-fit: cover;
     background: var(--bg-elevated);
+  }
+
+  .project-cover-wrap picture {
+    position: absolute;
+    inset: 0;
   }
 
   .project-cover-wrap .project-cover {

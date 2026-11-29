@@ -81,6 +81,7 @@ const filters = [
                   transitionName={project.hasPage ? `work-cover-${project.slug}` : undefined}
                   index={index + 1}
                   title={project.title}
+                  loading={index === 0 ? 'eager' : 'lazy'}
                 />
               </span>
               <span class="work-index__num mono">{String(index + 1).padStart(2, '0')}</span>
