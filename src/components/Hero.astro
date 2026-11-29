@@ -85,6 +85,21 @@ const center = Math.floor((placed.length - 1) / 2);
         ))
       }
     </ul>
+    <script is:inline data-astro-rerun>
+      (function () {
+        var stage = document.currentScript && document.currentScript.parentElement;
+        if (!stage || !window.matchMedia('(max-width: 899px)').matches) return;
+        var centerStrip = function () {
+          var list = stage.querySelector('.hero-stage__links');
+          var link = stage.querySelector('[data-hero-slug="pashot"]');
+          var item = link && link.parentElement;
+          if (!list || !item) return;
+          list.scrollLeft = Math.max(0, item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2);
+        };
+        centerStrip();
+        requestAnimationFrame(centerStrip);
+      })();
+    </script>
     <script type="application/json" data-hero-cards set:html={JSON.stringify(cards)} />
   </div>
 </section>
