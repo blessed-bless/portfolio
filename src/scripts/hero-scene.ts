@@ -1,5 +1,4 @@
 import {
-  Box3,
   Fog,
   Group,
   LinearFilter,
@@ -73,7 +72,7 @@ export function mountHeroScene(stage: HTMLElement): () => void {
   const all = readCards(stage);
   if (!all.length) return () => {};
   const phone = stage.dataset.heroPhone === '1';
-  const lensOn = stage.dataset.heroLens === '1';
+  const lensOn = stage.dataset.useLens === '1';
   const picked = stage.dataset.heroCount === 'mid' ? heroMidIndexes(all.length) : all.map((_, index) => index);
   const canvas = stage.querySelector<HTMLCanvasElement>('[data-hero-canvas]');
   const links = [...stage.querySelectorAll<HTMLAnchorElement>('[data-hero-link]')];
@@ -141,18 +140,29 @@ export function mountHeroScene(stage: HTMLElement): () => void {
   };
 
   const meshRect = (mesh: Mesh): { left: number; top: number; width: number; height: number } | null => {
-    const box = new Box3().setFromObject(mesh);
-    if (box.isEmpty()) return null;
+    const position = mesh.geometry.getAttribute('position');
+    if (!position || position.count === 0) return null;
+    mesh.updateWorldMatrix(true, false);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < position.count; i += 1) {
+      const x = position.getX(i);
+      const y = position.getY(i);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const stageRect = stage.getBoundingClientRect();
     const xs: number[] = [];
     const ys: number[] = [];
-    const stageRect = stage.getBoundingClientRect();
-    for (const x of [box.min.x, box.max.x]) {
-      for (const y of [box.min.y, box.max.y]) {
-        for (const z of [box.min.z, box.max.z]) {
-          corner.set(x, y, z).project(camera);
-          xs.push((corner.x * 0.5 + 0.5) * stageRect.width);
-          ys.push((-corner.y * 0.5 + 0.5) * stageRect.height);
-        }
+    for (const x of [minX, maxX]) {
+      for (const y of [minY, maxY]) {
+        corner.set(x, y, -x * x * 0.22).applyMatrix4(mesh.matrixWorld).project(camera);
+        xs.push((corner.x * 0.5 + 0.5) * stageRect.width);
+        ys.push((-corner.y * 0.5 + 0.5) * stageRect.height);
       }
     }
     const left = Math.min(...xs);
@@ -213,6 +223,7 @@ export function mountHeroScene(stage: HTMLElement): () => void {
         scrub: 0.6,
         onUpdate: (self) => {
           scrollTurn = self.progress;
+          tryReveal();
         },
       });
       const previous = trigger.kill.bind(trigger);
@@ -271,12 +282,37 @@ export function mountHeroScene(stage: HTMLElement): () => void {
     }
   };
 
+  let nearestReady = false;
+  let revealed = false;
+  const readProgress = (): number => {
+    if (!hero) return 0;
+    const rect = hero.getBoundingClientRect();
+    if (rect.height <= 0) return 0;
+    return Math.min(1, Math.max(0, -rect.top / rect.height));
+  };
+  const atRest = (): boolean => {
+    if (!hero) return true;
+    const rect = hero.getBoundingClientRect();
+    const fully = rect.top >= -16 && rect.bottom <= window.innerHeight + 16;
+    return fully && readProgress() < 0.04;
+  };
+  const tryReveal = (): void => {
+    if (!nearestReady || revealed || disposed) return;
+    if (!atRest()) return;
+    scrollTurn = 0;
+    revealed = true;
+    stage.dataset.live = '1';
+  };
+
   const nearest = [...panels].sort((a, b) => Math.abs(a.base.z - 1.85) - Math.abs(b.base.z - 1.85));
   void (async () => {
     await Promise.all(nearest.slice(0, 3).map((panel) => paint(panel)));
-    if (!disposed) stage.dataset.live = '1';
+    if (disposed) return;
+    nearestReady = true;
+    tryReveal();
     await Promise.all(nearest.slice(3).map((panel) => paint(panel)));
   })();
+  window.addEventListener('scroll', tryReveal, { passive: true });
 
   const onPointer = (event: PointerEvent): void => {
     if (phone) return;
@@ -297,6 +333,7 @@ export function mountHeroScene(stage: HTMLElement): () => void {
     window.removeEventListener('portfolio:perf', onQuiet);
     window.removeEventListener('portfolio:less-motion', onQuiet);
     window.removeEventListener('resize', resize);
+    window.removeEventListener('scroll', tryReveal);
     stage.removeEventListener('pointermove', onPointer);
     links.forEach((link) => {
       link.removeEventListener('pointerenter', onEnter);
