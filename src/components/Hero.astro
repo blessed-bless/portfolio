@@ -1,11 +1,35 @@
 ---
 import Button from './Button.astro';
 import PashotFrame from './PashotFrame.astro';
+import { categoriesForTags } from '../lib/work-types';
+import { getProjects } from '../lib/work';
+import { coverPublicUrl } from '../lib/paths';
 import { defaultLocale, isLocale, localizedPath, ui, type Locale } from '../i18n';
+import type { HeroCard } from '../scripts/hero-cards';
 
 const locale: Locale = isLocale(Astro.currentLocale) ? Astro.currentLocale : defaultLocale;
 const t = ui(locale);
 const headline = `${t.home.heroHeadline} ${t.home.heroHeadlineAccent}`;
+const heroSlugs = ['pashot', 'smena', 'gran', 'zerno', 'pingo', 'fleetkit', 'priemnaya', 'shipcrew', 'crawlnet'];
+const projects = await getProjects(locale);
+const categoryLabel = (tags: Parameters<typeof categoriesForTags>[0]): string => {
+  const ids = categoriesForTags(tags);
+  const id = ids.includes('telegram') ? 'telegram' : ids[0];
+  if (id === 'telegram') return t.work.tagsTelegram;
+  if (id === 'backend') return t.work.tagsBackend;
+  return t.work.tagsSites;
+};
+const cards: HeroCard[] = heroSlugs.flatMap((slug) => {
+  const project = projects.find((item) => item.slug === slug);
+  if (!project) return [];
+  return [{
+    slug,
+    title: project.title,
+    category: categoryLabel(project.tags),
+    href: localizedPath(locale, `/work/${slug}/`),
+    cover: coverPublicUrl(project.cover),
+  }];
+});
 ---
 
 <section class="hero page-pad" data-hero data-locale={locale} aria-label={headline}>
@@ -21,27 +45,98 @@ const headline = `${t.home.heroHeadline} ${t.home.heroHeadlineAccent}`;
       <Button href={localizedPath(locale, '/order/')} variant="ghost">{t.home.heroServices}</Button>
     </div>
   </div>
-  <PashotFrame />
+  <div class="hero-stage" data-hero-stage>
+    <img
+      class="hero-stage__poster"
+      src="/hero/hero-poster.webp"
+      alt=""
+      width="960"
+      height="640"
+      decoding="sync"
+      loading="eager"
+      fetchpriority="high"
+    />
+    <canvas class="hero-stage__canvas" data-hero-canvas aria-hidden="true"></canvas>
+    <ul class="hero-stage__links">
+      {
+        cards.map((card, index) => {
+          const count = cards.length;
+          const spread = count <= 1 ? 0 : (index - (count - 1) / 2) / ((count - 1) / 2);
+          const scale = 1 - Math.abs(spread) * 0.42;
+          return (
+            <li style={`--t:${spread.toFixed(3)};--s:${scale.toFixed(3)}`}>
+              <a
+                class="hero-stage__link"
+                href={card.href}
+                data-hero-link
+                data-hero-slug={card.slug}
+              >
+                <span class="hero-stage__meta">{card.title} · {card.category}</span>
+              </a>
+            </li>
+          );
+        })
+      }
+    </ul>
+    <p class="hero-stage__caption" data-hero-caption hidden></p>
+    <script type="application/json" data-hero-cards set:html={JSON.stringify(cards)} />
+  </div>
 </section>
+<div class="hero-follow page-pad">
+  <PashotFrame />
+</div>
 
 <script>
-  let activeHero: HTMLElement | null = null;
+  import { getPerfTier, isLessMotionPreferred } from '../scripts/perf';
 
-  async function startHero(): Promise<void> {
-    const root = document.querySelector<HTMLElement>('[data-hero]');
-    if (!root || root === activeHero) return;
-    activeHero = root;
-    const { animateHeroIntro } = await import('../scripts/hero-split');
-    if (!root.isConnected) return;
-    await animateHeroIntro(root);
+  const stops = new WeakMap<HTMLElement, () => void>();
+
+  function sceneAllowed(stage: HTMLElement): boolean {
+    const reduced =
+      isLessMotionPreferred() || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return false;
+    const tier = getPerfTier();
+    if (tier === 'low') return false;
+    const phone = window.matchMedia('(max-width: 899px)').matches;
+    if (phone && tier !== 'high') return false;
+    try {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2');
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      return false;
+    }
+    stage.dataset.heroPhone = phone ? '1' : '0';
+    stage.dataset.heroLens = !phone && tier === 'high' ? '1' : '0';
+    stage.dataset.heroCount = tier === 'mid' ? 'mid' : 'high';
+    return true;
   }
 
-  void startHero();
-  document.addEventListener('astro:page-load', () => {
-    void startHero();
-  });
+  function boot(root: ParentNode): void {
+    root.querySelectorAll<HTMLElement>('[data-hero-stage]').forEach((stage) => {
+      if (stage.dataset.bound === '1') return;
+      stage.dataset.bound = '1';
+      const start = (): void => {
+        if (!stage.isConnected || !sceneAllowed(stage) || stops.has(stage)) return;
+        void import('../scripts/hero-scene').then((mod) => {
+          if (!stage.isConnected || stops.has(stage)) return;
+          stops.set(stage, mod.mountHeroScene(stage));
+        });
+      };
+      const idle = window.requestIdleCallback;
+      if (idle) idle(() => start(), { timeout: 1600 });
+      else window.setTimeout(start, 500);
+    });
+  }
+
+  boot(document);
+  document.addEventListener('astro:page-load', () => boot(document));
   document.addEventListener('astro:before-swap', () => {
-    activeHero = null;
+    document.querySelectorAll<HTMLElement>('[data-hero-stage]').forEach((stage) => {
+      stops.get(stage)?.();
+      stops.delete(stage);
+    });
   });
 </script>
 
@@ -49,22 +144,25 @@ const headline = `${t.home.heroHeadline} ${t.home.heroHeadlineAccent}`;
   .hero {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.36fr);
-    align-items: start;
-    gap: clamp(1.5rem, 4vw, 5rem);
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.24fr);
+    align-items: center;
+    gap: clamp(1.25rem, 3vw, 3.5rem);
     min-height: calc(100svh - var(--header-h));
     padding-top: clamp(1.25rem, 4vh, 2.75rem);
-    padding-bottom: clamp(4rem, 10vh, 6rem);
+    padding-bottom: clamp(2rem, 6vh, 4rem);
     background: var(--bg);
     isolation: isolate;
   }
 
   .hero__copy {
+    align-self: center;
     display: grid;
     align-content: center;
     min-width: 0;
     gap: var(--space-4);
     container-type: inline-size;
+    position: relative;
+    z-index: 2;
   }
 
   .hero__brand,
@@ -89,7 +187,7 @@ const headline = `${t.home.heroHeadline} ${t.home.heroHeadlineAccent}`;
     font-weight: 700;
     letter-spacing: var(--tracking-display);
     line-height: 1.04;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
   }
 
   .hero__line > span {
@@ -122,19 +220,159 @@ const headline = `${t.home.heroHeadline} ${t.home.heroHeadlineAccent}`;
     display: inline-block;
   }
 
-  @media (max-width: 760px) {
+  .hero-stage {
+    position: relative;
+    min-width: 0;
+    height: min(70vh, 640px);
+    min-height: 420px;
+    background:
+      radial-gradient(50% 45% at 50% 48%, rgb(124 58 237 / 0.18), transparent 70%),
+      var(--bg);
+  }
+
+  .hero-stage__poster,
+  .hero-stage__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .hero-stage__poster {
+    object-fit: contain;
+    transition: opacity 700ms ease;
+  }
+
+  .hero-stage__canvas {
+    opacity: 0;
+    transition: opacity 700ms ease;
+  }
+
+  .hero-stage[data-live='1'] .hero-stage__poster {
+    opacity: 0;
+  }
+
+  .hero-stage[data-live='1'] .hero-stage__canvas {
+    opacity: 1;
+  }
+
+  .hero-stage__links {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .hero-stage__links li {
+    position: absolute;
+    left: calc(50% + var(--t) * 36%);
+    top: calc(42% + (var(--t) * var(--t)) * 18%);
+    width: calc(24% * var(--s));
+    aspect-ratio: 16 / 10;
+    transform: translate(-50%, -50%);
+  }
+
+  .hero-stage__link {
+    display: grid;
+    place-items: end center;
+    width: 100%;
+    height: 100%;
+    color: #7c3aed;
+    text-decoration: none;
+  }
+
+  .hero-stage[data-live='1'] .hero-stage__link {
+    pointer-events: none;
+  }
+
+  .hero-stage__link:focus-visible {
+    pointer-events: auto;
+    outline: 2px solid #7c3aed;
+    outline-offset: 3px;
+  }
+
+  .hero-stage__meta,
+  .hero-stage__caption {
+    margin: 0;
+    color: #7c3aed;
+    font-size: var(--text-xs);
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    background: rgb(13 11 18 / 0.82);
+    padding: 0.2rem 0.45rem;
+  }
+
+  .hero-stage__meta {
+    position: absolute;
+    left: 50%;
+    bottom: 0.15rem;
+    transform: translateX(-50%);
+    opacity: 0;
+    white-space: nowrap;
+  }
+
+  .hero-stage__link:hover .hero-stage__meta,
+  .hero-stage__link:focus-visible .hero-stage__meta,
+  .hero-stage__link[data-active] .hero-stage__meta {
+    opacity: 1;
+  }
+
+  .hero-stage__caption {
+    position: absolute;
+    left: 8%;
+    bottom: 6%;
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .hero-follow {
+    padding-bottom: var(--space-8);
+  }
+
+  .hero-follow :global(.pashot) {
+    max-width: 46rem;
+  }
+
+  @media (max-width: 899px) {
     .hero {
       grid-template-columns: minmax(0, 1fr);
+      align-items: start;
       min-height: 0;
       padding-block: var(--space-6);
     }
 
+    .hero__copy {
+      align-self: start;
+    }
+
+    .hero-stage {
+      height: 420px;
+      min-height: 420px;
+    }
+  }
+
+  @media (max-width: 760px) {
     .hero__line {
       font-size: clamp(1.85rem, 7vw, 3.4rem);
     }
 
     .hero__copy {
       gap: var(--space-3);
+    }
+
+    .hero-stage {
+      height: 280px;
+      min-height: 280px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-stage__poster,
+    .hero-stage__canvas {
+      transition: none;
     }
   }
 </style>
