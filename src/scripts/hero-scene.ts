@@ -1,4 +1,5 @@
 import {
+  Box3,
   Fog,
   Group,
   LinearFilter,
@@ -6,24 +7,26 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   PlaneGeometry,
-  Raycaster,
   Scene,
   SRGBColorSpace,
   TextureLoader,
   Vector2,
+  Vector3,
   WebGLRenderer,
   type Texture,
 } from 'three';
 import type { HeroCard } from './hero-cards';
+import { HERO_CAM, heroMidIndexes, heroPlacement } from './hero-layout';
 import { getLenis } from './lenis-scroll';
-import { maxPixelRatio } from './perf';
+import { getPerfTier, isLessMotionPreferred, maxPixelRatio } from './perf';
 import { subscribeTicker } from './raf-hub';
 
 type Panel = {
   mesh: Mesh;
   material: MeshBasicMaterial;
   card: HeroCard;
-  baseZ: number;
+  base: Vector3;
+  index: number;
 };
 
 const loader = new TextureLoader();
@@ -51,195 +54,186 @@ function bend(geometry: PlaneGeometry): void {
   if (!position) return;
   for (let i = 0; i < position.count; i += 1) {
     const x = position.getX(i);
-    position.setZ(i, -x * x * 0.35);
+    position.setZ(i, -x * x * 0.22);
   }
   geometry.computeVertexNormals();
 }
 
+function readCards(stage: HTMLElement): HeroCard[] {
+  const raw = stage.querySelector('[data-hero-cards]')?.textContent;
+  try {
+    const cards = raw ? (JSON.parse(raw) as HeroCard[]) : [];
+    return Array.isArray(cards) ? cards : [];
+  } catch {
+    return [];
+  }
+}
+
 export function mountHeroScene(stage: HTMLElement): () => void {
-  const raw = stage.querySelector<HTMLScriptElement>('[data-hero-cards]')?.textContent;
+  const all = readCards(stage);
+  if (!all.length) return () => {};
   const phone = stage.dataset.heroPhone === '1';
   const lensOn = stage.dataset.heroLens === '1';
-  let cards: HeroCard[] = [];
-  try {
-    cards = raw ? (JSON.parse(raw) as HeroCard[]) : [];
-  } catch {
-    cards = [];
-  }
-  if (stage.dataset.heroCount === 'mid') cards = cards.filter((_, index) => index % 2 === 0).slice(0, 6);
-  if (!cards.length) return () => {};
-
+  const picked = stage.dataset.heroCount === 'mid' ? heroMidIndexes(all.length) : all.map((_, index) => index);
   const canvas = stage.querySelector<HTMLCanvasElement>('[data-hero-canvas]');
-  const caption = stage.querySelector<HTMLElement>('[data-hero-caption]');
   const links = [...stage.querySelectorAll<HTMLAnchorElement>('[data-hero-link]')];
   if (!canvas) return () => {};
 
-  const scene = new Scene();
-  scene.fog = new Fog('#0d0b12', 5.5, 12.5);
-  const camera = new PerspectiveCamera(32, 1, 0.1, 30);
-  camera.position.set(0, 0.05, 6.5);
-  const renderer = new WebGLRenderer({
-    canvas,
-    alpha: true,
-    antialias: false,
-    powerPreference: phone ? 'low-power' : 'high-performance',
-  });
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: false,
+      powerPreference: 'low-power',
+    });
+  } catch {
+    return () => {};
+  }
   renderer.setClearColor(0x000000, 0);
 
-  const geometry = new PlaneGeometry(1.72, 1.08, 8, 1);
+  const scene = new Scene();
+  scene.fog = new Fog('#0d0b12', 4.2, 7.4);
+  const camera = new PerspectiveCamera(HERO_CAM.fov, 1.5, 0.1, 30);
+  camera.position.set(0, HERO_CAM.y, HERO_CAM.z);
+  const geometry = new PlaneGeometry(HERO_CAM.planeW, HERO_CAM.planeH, 6, 1);
   bend(geometry);
   const arc = new Group();
   scene.add(arc);
   const panels: Panel[] = [];
-  const n = cards.length;
 
-  cards.forEach((card, index) => {
-    const t = n === 1 ? 0 : (index - (n - 1) / 2) / ((n - 1) / 2);
+  picked.forEach((sourceIndex) => {
+    const card = all[sourceIndex];
+    if (!card) return;
+    const place = heroPlacement(sourceIndex, all.length);
     const material = new MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 1 - Math.abs(t) * 0.42,
-      depthWrite: Math.abs(t) < 0.55,
+      opacity: place.opacity,
+      depthWrite: Math.abs(place.t) < 0.4,
     });
     const mesh = new Mesh(geometry, material);
-    const angle = t * 0.52;
-    const radius = 4.4;
-    mesh.position.set(Math.sin(angle) * radius * 1.25, -Math.abs(t) * 0.22, Math.cos(angle) * radius - radius * 0.72);
-    mesh.lookAt(0, mesh.position.y, 6.2);
-    const scale = 1 - Math.abs(t) * 0.34;
-    mesh.scale.setScalar(scale);
-    mesh.userData.card = card;
+    mesh.position.set(place.x, place.y, place.z);
+    mesh.lookAt(0, place.y, HERO_CAM.z);
+    mesh.scale.setScalar(place.scale);
     arc.add(mesh);
-    panels.push({ mesh, material, card, baseZ: mesh.position.z });
+    panels.push({ mesh, material, card, base: mesh.position.clone(), index: sourceIndex });
   });
 
-  const pointer = new Vector2(0, 0);
-  const pointerTarget = new Vector2(0, 0);
-  const raycaster = new Raycaster();
+  const pointer = new Vector2();
+  const pointerTarget = new Vector2();
   let active = -1;
   let scrollTurn = 0;
-  let spin = 0;
   let running = true;
   let seen = true;
-  let lensStop: (() => void) | null = null;
   let disposed = false;
   const textures: Texture[] = [];
+  const corner = new Vector3();
 
   const resize = (): void => {
     const width = stage.clientWidth;
     const height = stage.clientHeight;
     if (!width || !height) return;
-    camera.aspect = width / height;
+    camera.aspect = width / Math.max(height, 1);
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(phone ? 1 : maxPixelRatio());
+    renderer.setPixelRatio(Math.min(maxPixelRatio(), phone ? 1 : 1.5));
     renderer.setSize(width, height, false);
+  };
+
+  const meshRect = (mesh: Mesh): { left: number; top: number; width: number; height: number } | null => {
+    const box = new Box3().setFromObject(mesh);
+    if (box.isEmpty()) return null;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const stageRect = stage.getBoundingClientRect();
+    for (const x of [box.min.x, box.max.x]) {
+      for (const y of [box.min.y, box.max.y]) {
+        for (const z of [box.min.z, box.max.z]) {
+          corner.set(x, y, z).project(camera);
+          xs.push((corner.x * 0.5 + 0.5) * stageRect.width);
+          ys.push((-corner.y * 0.5 + 0.5) * stageRect.height);
+        }
+      }
+    }
+    const left = Math.min(...xs);
+    const top = Math.min(...ys);
+    return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
   };
 
   const setActive = (index: number): void => {
     if (index === active) return;
     active = index;
-    links.forEach((link, linkIndex) => {
-      const on = cards[index] && link.dataset.heroSlug === cards[index]?.slug;
-      link.toggleAttribute('data-active', Boolean(on));
-      if (!on) link.removeAttribute('data-active');
-      void linkIndex;
+    links.forEach((link) => {
+      const on = index >= 0 && link.dataset.heroSlug === all[index]?.slug;
+      if (on) link.dataset.active = '1';
+      else delete link.dataset.active;
     });
-    const card = cards[index];
-    if (caption) {
-      if (!card) {
-        caption.hidden = true;
-        caption.textContent = '';
-      } else {
-        caption.hidden = false;
-        caption.textContent = `${card.title} · ${card.category}`;
-      }
+    if (!lensOn || index < 0) {
+      void import('./hero-lens').then((mod) => mod.clearHeroLens());
+      return;
     }
-  };
-
-  const hideLens = (): void => {
-    lensStop?.();
-    lensStop = null;
-  };
-
-  const showLens = (panel: Panel, event: PointerEvent): void => {
-    if (!lensOn) return;
-    const rect = canvas.getBoundingClientRect();
+    const panel = panels.find((item) => item.index === index);
+    if (!panel) return;
+    const rect = meshRect(panel.mesh);
+    if (!rect) return;
     void import('./hero-lens').then((mod) => {
-      if (disposed || active < 0 || panels[active] !== panel) return;
-      lensStop = mod.placeHeroLens({
-        stage,
-        cover: panel.card.cover,
-        left: rect.left + event.clientX - rect.left - 90,
-        top: rect.top + event.clientY - rect.top - 56,
-        clientX: event.clientX,
-        clientY: event.clientY,
-      });
+      if (disposed || active !== index) return;
+      mod.showHeroLens({ stage, cover: panel.card.cover, rect });
     });
   };
 
-  const onPointer = (event: PointerEvent): void => {
-    if (phone) return;
-    const rect = canvas.getBoundingClientRect();
-    pointerTarget.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    pointerTarget.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointerTarget, camera);
-    const hits = raycaster.intersectObjects(panels.map((panel) => panel.mesh));
-    const hit = hits[0]?.object as Mesh | undefined;
-    const index = hit ? panels.findIndex((panel) => panel.mesh === hit) : -1;
+  const onEnter = (event: Event): void => {
+    const link = event.currentTarget as HTMLAnchorElement;
+    const index = all.findIndex((card) => card.slug === link.dataset.heroSlug);
     setActive(index);
-    if (index >= 0) showLens(panels[index]!, event);
-    else hideLens();
   };
+  const onLeave = (): void => setActive(-1);
 
-  const onLeave = (): void => {
-    pointerTarget.set(0, 0);
-    setActive(-1);
-    hideLens();
-  };
-
-  const onClick = (): void => {
-    const card = cards[active];
-    if (!card || phone) return;
-    window.location.assign(card.href);
-  };
+  links.forEach((link) => {
+    link.addEventListener('pointerenter', onEnter);
+    link.addEventListener('focus', onEnter);
+    link.addEventListener('pointerleave', onLeave);
+    link.addEventListener('blur', onLeave);
+  });
 
   let trigger: { kill: () => void } | null = null;
   const hero = stage.closest<HTMLElement>('[data-hero]');
-  void import('gsap').then(async ({ default: gsap }) => {
-    if (disposed || phone || !hero) return;
-    const { ScrollTrigger } = await import('gsap/ScrollTrigger');
-    gsap.registerPlugin(ScrollTrigger);
-    const lenis = getLenis();
-    const onLenis = (): void => ScrollTrigger.update();
-    lenis?.on('scroll', onLenis);
-    trigger = ScrollTrigger.create({
-      trigger: hero,
-      start: 'top top',
-      end: 'bottom top',
-      scrub: 0.6,
-      onUpdate: (self) => {
-        scrollTurn = self.progress;
-      },
+  if (!phone && hero) {
+    void import('gsap').then(async ({ default: gsap }) => {
+      if (disposed) return;
+      const { ScrollTrigger } = await import('gsap/ScrollTrigger');
+      gsap.registerPlugin(ScrollTrigger);
+      const lenis = getLenis();
+      const onLenis = (): void => ScrollTrigger.update();
+      lenis?.on('scroll', onLenis);
+      trigger = ScrollTrigger.create({
+        trigger: hero,
+        start: 'top top',
+        end: 'bottom top',
+        scrub: 0.6,
+        onUpdate: (self) => {
+          scrollTurn = self.progress;
+        },
+      });
+      const previous = trigger.kill.bind(trigger);
+      trigger.kill = () => {
+        lenis?.off('scroll', onLenis);
+        previous();
+      };
     });
-    const previous = trigger.kill.bind(trigger);
-    trigger.kill = () => {
-      lenis?.off('scroll', onLenis);
-      previous();
-    };
-  });
+  }
 
-  const tick = (_time: number, delta: number): void => {
+  const tick = (): void => {
     if (!running || !seen || disposed) return;
     pointer.lerp(pointerTarget, 0.08);
-    if (phone) spin += delta * 0.00008;
-    camera.position.x += (pointer.x * 0.55 - camera.position.x) * 0.08;
-    camera.position.y += (0.15 - pointer.y * 0.28 - camera.position.y) * 0.08;
-    camera.position.z = 6.5 + scrollTurn * 1.35;
+    camera.position.x += (pointer.x * 0.42 - camera.position.x) * 0.08;
+    camera.position.y = HERO_CAM.y - pointer.y * 0.18;
+    camera.position.z = HERO_CAM.z + scrollTurn * 1.15;
     camera.lookAt(0, 0, 0);
-    arc.rotation.y = scrollTurn * 0.7 + spin + (phone ? 0 : pointer.x * 0.12);
-    panels.forEach((panel, index) => {
-      const forward = index === active ? 0.85 : 0;
-      panel.mesh.position.z += (panel.baseZ + forward - panel.mesh.position.z) * 0.12;
+    arc.rotation.y = scrollTurn * 0.55 + pointer.x * 0.08;
+    panels.forEach((panel) => {
+      const forward = panel.index === active ? 0.55 : 0;
+      panel.mesh.position.z += (panel.base.z + forward - panel.mesh.position.z) * 0.12;
     });
     renderer.render(scene, camera);
   };
@@ -249,42 +243,68 @@ export function mountHeroScene(stage: HTMLElement): () => void {
     seen = entries.some((entry) => entry.isIntersecting);
   });
   observer.observe(stage);
+
   const onHide = (): void => {
     running = document.visibilityState === 'visible';
   };
+  const onQuiet = (): void => {
+    if (getPerfTier() === 'low' || isLessMotionPreferred()) dispose();
+  };
   document.addEventListener('visibilitychange', onHide);
-  canvas.addEventListener('pointermove', onPointer);
-  canvas.addEventListener('pointerleave', onLeave);
-  canvas.addEventListener('click', onClick);
+  window.addEventListener('portfolio:perf', onQuiet);
+  window.addEventListener('portfolio:less-motion', onQuiet);
   window.addEventListener('resize', resize);
   resize();
 
-  void (async () => {
-    for (const panel of panels) {
-      if (disposed) return;
-      try {
-        const texture = await loadTexture(panel.card.cover);
-        textures.push(texture);
-        panel.material.map = texture;
-        panel.material.needsUpdate = true;
-      } catch {
-        panel.material.color.set('#2a2438');
+  const paint = async (panel: Panel): Promise<void> => {
+    try {
+      const texture = await loadTexture(panel.card.cover);
+      if (disposed) {
+        texture.dispose();
+        return;
       }
+      textures.push(texture);
+      panel.material.map = texture;
+      panel.material.needsUpdate = true;
+    } catch {
+      panel.material.color.set('#2a2438');
     }
+  };
+
+  const nearest = [...panels].sort((a, b) => Math.abs(a.base.z - 1.85) - Math.abs(b.base.z - 1.85));
+  void (async () => {
+    await Promise.all(nearest.slice(0, 3).map((panel) => paint(panel)));
     if (!disposed) stage.dataset.live = '1';
+    await Promise.all(nearest.slice(3).map((panel) => paint(panel)));
   })();
 
-  return () => {
+  const onPointer = (event: PointerEvent): void => {
+    if (phone) return;
+    const rect = stage.getBoundingClientRect();
+    pointerTarget.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerTarget.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  };
+  stage.addEventListener('pointermove', onPointer);
+
+  function dispose(): void {
+    if (disposed) return;
     disposed = true;
     stopTicker();
     observer.disconnect();
     trigger?.kill();
-    hideLens();
+    void import('./hero-lens').then((mod) => mod.clearHeroLens());
     document.removeEventListener('visibilitychange', onHide);
-    canvas.removeEventListener('pointermove', onPointer);
-    canvas.removeEventListener('pointerleave', onLeave);
-    canvas.removeEventListener('click', onClick);
+    window.removeEventListener('portfolio:perf', onQuiet);
+    window.removeEventListener('portfolio:less-motion', onQuiet);
     window.removeEventListener('resize', resize);
+    stage.removeEventListener('pointermove', onPointer);
+    links.forEach((link) => {
+      link.removeEventListener('pointerenter', onEnter);
+      link.removeEventListener('focus', onEnter);
+      link.removeEventListener('pointerleave', onLeave);
+      link.removeEventListener('blur', onLeave);
+      delete link.dataset.active;
+    });
     panels.forEach((panel) => {
       panel.material.map = null;
       panel.material.dispose();
@@ -295,5 +315,7 @@ export function mountHeroScene(stage: HTMLElement): () => void {
     renderer.dispose();
     renderer.forceContextLoss();
     delete stage.dataset.live;
-  };
+  }
+
+  return dispose;
 }
