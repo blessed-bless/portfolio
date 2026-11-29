@@ -21,10 +21,21 @@ export function mountCookieNotice(): void {
 
   const allow = root.querySelector<HTMLButtonElement>('[data-cookie-allow]');
   const decline = root.querySelector<HTMLButtonElement>('[data-cookie-decline]');
+  const syncBannerHeight = (): void => {
+    const height = Math.ceil(root.getBoundingClientRect().height);
+    if (height > 0) document.documentElement.style.setProperty('--cookie-banner-h', `${height}px`);
+  };
+  const bannerSize = new ResizeObserver(syncBannerHeight);
   const showNotice = (show: boolean): void => {
     root.hidden = !show;
-    if (show) document.documentElement.dataset.showCookie = '1';
-    else delete document.documentElement.dataset.showCookie;
+    if (show) {
+      document.documentElement.dataset.showCookie = '1';
+      syncBannerHeight();
+      bannerSize.observe(root);
+    } else {
+      delete document.documentElement.dataset.showCookie;
+      bannerSize.disconnect();
+    }
   };
 
   let settingsOpened = false;

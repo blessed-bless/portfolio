@@ -18,9 +18,16 @@ const privacyHref = localizedPath(locale, '/privacy/');
 </div>
 
 <style is:global>
-  /* Space token for FABs only — banner is position:fixed, so no shell padding (CLS). */
+  /* Banner height is measured in cookie-notice.ts. Clearance sits under the hero links
+     while the notice is open, so a short phone can scroll those links above the bar. */
   html[data-show-cookie='1'] {
-    --cookie-notice-space: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    --cookie-notice-space: calc(var(--cookie-banner-h, 4.5rem) + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(var(--cookie-notice-space) + 0.75rem);
+  }
+
+  html[data-show-cookie='1'] [data-pashot-frame] .pashot__links {
+    padding-bottom: calc(var(--cookie-notice-space) + 0.75rem);
+    scroll-margin-bottom: calc(var(--cookie-notice-space) + 0.75rem);
   }
 </style>
 
