@@ -85,7 +85,7 @@ export const en: UiDict = {
     carouselPrev: 'Previous project',
     carouselNext: 'Next project',
     carouselHint: 'drag or ← →',
-    workFull: 'Full index',
+    workFull: 'Compact',
     workRowsLabel: 'List view',
     statCases: 'Cases on the site',
     statDemos: 'You can open',

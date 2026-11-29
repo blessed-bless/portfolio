@@ -93,7 +93,7 @@ export const ru: UiDict = {
     carouselPrev: 'Предыдущий проект',
     carouselNext: 'Следующий проект',
     carouselHint: 'тяните или ← →',
-    workFull: 'Весь список',
+    workFull: 'Коротко',
     workRowsLabel: 'Вид списка',
     statCases: 'Кейсов на сайте',
     statDemos: 'Можно открыть',
