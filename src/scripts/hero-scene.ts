@@ -135,7 +135,7 @@ export function mountHeroScene(stage: HTMLElement): () => void {
     if (!width || !height) return;
     camera.aspect = width / Math.max(height, 1);
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(maxPixelRatio(), phone ? 1 : 1.5));
+    renderer.setPixelRatio(phone ? 1 : maxPixelRatio());
     renderer.setSize(width, height, false);
   };
 

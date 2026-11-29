@@ -2,8 +2,8 @@ import sharp from 'sharp';
 import fs from 'node:fs';
 import { HERO_SLUGS, heroPlacement } from '../src/scripts/hero-layout.ts';
 
-const W = 960;
-const H = 640;
+const W = 1920;
+const H = 1280;
 const placed = HERO_SLUGS.map((slug, index) => ({ slug, ...heroPlacement(index, HERO_SLUGS.length, W / H) }));
 placed.sort((a, b) => a.z - b.z);
 
@@ -16,13 +16,13 @@ for (const card of placed) {
   const top = Math.round(card.top * H - h / 2);
   const file = `public/hero/covers/${card.slug}.webp`;
   await sharp(`public/covers/${card.slug}.jpg`)
-    .resize(640, 400, { fit: 'cover' })
-    .webp({ quality: 62, effort: 5 })
+    .resize(1280, 800, { fit: 'cover' })
+    .webp({ quality: 80, effort: 5 })
     .toFile(file);
   const buf = await sharp(file)
     .resize(w, h, { fit: 'cover' })
     .modulate({ brightness: 0.45 + card.opacity * 0.55 })
-    .webp({ quality: 70 })
+    .webp({ quality: 82 })
     .toBuffer();
   layers.push({
     input: buf,
@@ -35,6 +35,6 @@ for (const card of placed) {
 const bg = await sharp({
   create: { width: W, height: H, channels: 3, background: '#0d0b12' },
 }).png().toBuffer();
-const out = await sharp(bg).composite(layers).webp({ quality: 72, effort: 5 }).toBuffer();
+const out = await sharp(bg).composite(layers).webp({ quality: 84, effort: 5 }).toBuffer();
 fs.writeFileSync('public/hero/hero-poster.webp', out);
 console.log('poster', out.length);
